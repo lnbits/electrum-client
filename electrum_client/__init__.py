@@ -6,6 +6,8 @@ correlation, subscription dispatch, and automatic keepalive pings.
 server.version is sent automatically on connect as required by the spec.
 """
 
+from importlib.metadata import PackageNotFoundError, version
+
 from .client import ElectrumClient
 from .exceptions import ElectrumError
 from .models import (
@@ -42,7 +44,10 @@ from .parsing import (
 )
 from .trackers import AddressTracker, BlockTracker, TransactionTracker
 
-__version__ = "0.1.0"
+try:
+    __version__ = version("electrum-client")
+except PackageNotFoundError:
+    __version__ = "0.0.0+unknown"
 
 __all__ = [
     "DEFAULT_NETWORK",

@@ -6,8 +6,13 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    permissions:
+      id-token: write # required for PyPI trusted publishing (OIDC)
+      contents: write # required for `gh release create`
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # full history + tags, needed for hatch-vcs versioning
       - name: Set up Python 3.13
         uses: actions/setup-python@v5
         with:
@@ -17,8 +22,6 @@ jobs:
       - name: Build the project
         run: uv build
       - name: Publish to pypi
-        env:
-          UV_PUBLISH_TOKEN: ${{ secrets.PYPI_API_KEY }}
         run: uv publish
       - name: Create github release
         env:
