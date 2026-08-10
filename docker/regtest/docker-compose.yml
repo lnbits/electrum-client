@@ -1,0 +1,126 @@
+services:
+  bitcoind:
+    container_name: electrum-client-bitcoind
+    hostname: bitcoind
+    image: boltz/bitcoin-core:25.0
+    command:
+      - -regtest
+      - -fallbackfee=0.00000253
+      - -txindex
+      - -rpcallowip=0.0.0.0/0
+      - -rpcbind=0.0.0.0
+      - -addresstype=bech32
+      - -changetype=bech32
+    volumes:
+      - bitcoin-data:/root/.bitcoin
+    expose:
+      - 18443
+      - 18444
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "bitcoin-cli",
+          "--rpccookiefile=/root/.bitcoin/regtest/.cookie",
+          "-regtest",
+          "getblockchaininfo",
+        ]
+      timeout: 2s
+      retries: 30
+      interval: 1s
+      start_period: 2s
+
+  # bitcoind reports `initialblockdownload: true` until at least one block
+  # exists, and electrs blocks its own startup on IBD finishing -- so a
+  # brand-new regtest chain deadlocks (electrs waits forever for a block
+  # that nothing mines). This one-shot service creates a wallet and mines
+  # a single block so electrs can leave the starting gate; the test suite
+  # mines further blocks (for coinbase maturity) once the stack is up.
+  bitcoind-init:
+    image: boltz/bitcoin-core:25.0
+    depends_on:
+      bitcoind:
+        condition: service_healthy
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        set -e
+        CLI="bitcoin-cli --rpccookiefile=/root/.bitcoin/regtest/.cookie -regtest -rpcconnect=bitcoind"
+        $$CLI createwallet regtest || $$CLI loadwallet regtest
+        $$CLI -generate 1
+    volumes:
+      - bitcoin-data:/root/.bitcoin
+
+  electrs:
+    container_name: electrum-client-electrs
+    hostname: electrs
+    depends_on:
+      bitcoind-init:
+        condition: service_completed_successfully
+    image: boltz/electrs:latest
+    entrypoint: ["electrs-bitcoin"]
+    command:
+      - --electrum-rpc-addr
+      - electrs:19001
+      - --http-addr
+      - electrs:3002
+      - --daemon-rpc-addr
+      - bitcoind:18443
+      - --network
+      - regtest
+      - --jsonrpc-import
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf $(hostname):3002/blocks/tip/height"]
+      timeout: 2s
+      retries: 30
+      interval: 1s
+      start_period: 2s
+    ports:
+      - "19001:19001"
+      - "3002:3002"
+    volumes:
+      - bitcoin-data:/root/.bitcoin
+
+  # A second, fully spec-compliant Electrum server (unlike electrs-esplora
+  # above, Fulcrum implements server.features and
+  # blockchain.scripthash.get_mempool) to test the client against a
+  # different real-world implementation.
+  fulcrum:
+    container_name: electrum-client-fulcrum
+    hostname: fulcrum
+    depends_on:
+      bitcoind-init:
+        condition: service_completed_successfully
+    image: cculianu/fulcrum:latest
+    command:
+      - Fulcrum
+      - -t
+      - 0.0.0.0:50001
+      - -z
+      - 0.0.0.0:8080
+      - -b
+      - bitcoind:18443
+      - -K
+      - /root/.bitcoin/regtest/.cookie
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python3",
+          "-c",
+          "import urllib.request as u; u.urlopen('http://localhost:8080/stats', timeout=2)",
+        ]
+      timeout: 2s
+      retries: 30
+      interval: 1s
+      start_period: 5s
+    ports:
+      - "50001:50001"
+      - "8080:8080"
+    volumes:
+      - bitcoin-data:/root/.bitcoin:ro
+      - fulcrum-data:/data
+
+volumes:
+  bitcoin-data:
+  fulcrum-data:

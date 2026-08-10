@@ -1,0 +1,92 @@
+[project]
+name = "electrum-client"
+version = "0.1.0"
+requires-python = ">=3.10,<3.14"
+description = "Async Electrum protocol client: JSON-RPC over TCP/SSL with subscriptions and onchain address/tx/block tracking."
+authors = [{ name = "dni", email = "office@dnilabs.com" }]
+urls = { Repository = "https://github.com/lnbits/electrum-client" }
+readme = "README.md"
+license = "MIT"
+dependencies = [
+  "embit>=0.8.0,<0.9.0",
+  "loguru>=0.7.0,<0.8.0",
+  "pydantic>=1.10.0,<2.0.0",
+]
+
+[dependency-groups]
+dev = [
+  "anyio>=4.4.0",
+  "black>=24.3.0",
+  "httpx>=0.27.0",
+  "mypy>=1.17.1",
+  "pre-commit>=3.3.3",
+  "pytest>=7.4.0",
+  "pytest-cov>=4.1.0",
+  "ruff>=0.12.3",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["electrum_client"]
+
+[tool.mypy]
+ignore_missing_imports = true
+files = "electrum_client"
+plugins = "pydantic.mypy"
+
+[tool.pydantic-mypy]
+init_forbid_extra = true
+init_typed = true
+warn_required_dynamic_aliases = true
+warn_untyped_fields = true
+
+[tool.pytest.ini_options]
+addopts = "--durations=1 -s"
+testpaths = ["tests"]
+
+[tool.black]
+line-length = 88
+target-version = ["py310", "py311", "py312", "py313"]
+
+[tool.ruff]
+# same as black
+line-length = 88
+exclude = [
+    ".direnv",
+    ".eggs",
+    ".git",
+    ".mypy_cache",
+    ".pytest_cache",
+    ".ruff_cache",
+    ".tox",
+    ".venv",
+    "build",
+    "dist",
+]
+
+[tool.ruff.lint]
+# F - pyflakes / E,W - pycodestyle / I - isort / A - flake8-builtins
+# C - mccabe / N - naming / UP - pyupgrade / RUF - ruff specific
+# B - bugbear / S - bandit
+select = ["F", "E", "W", "I", "A", "C", "N", "UP", "RUF", "B", "S"]
+# RUF012: mutable-class-default (pydantic model defaults are fine)
+ignore = ["RUF012"]
+fixable = ["ALL"]
+unfixable = []
+dummy-variable-rgx = "^(_+|(_+[a-zA-Z0-9_]*[a-zA-Z0-9]+?))$"
+
+[tool.ruff.lint.pep8-naming]
+classmethod-decorators = ["root_validator", "validator"]
+
+[tool.ruff.lint.per-file-ignores]
+# S101: assert / S106,S105: hardcoded-password false positives in tests
+"tests/**" = ["S101", "S105", "S106"]
+# S603/S607: subprocess calls to a fixed `docker exec bitcoin-cli ...`
+# argv, not untrusted input.
+"tests/regtest/helpers.py" = ["S603", "S607"]
+
+[tool.ruff.lint.mccabe]
+max-complexity = 12

@@ -1,0 +1,39 @@
+name: regtest
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+jobs:
+  regtest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Python 3.13
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Install uv
+        uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+          python-version: "3.13"
+      - name: Install the project dependencies
+        run: uv sync --locked --all-extras --dev
+      - name: Start regtest stack
+        run: docker compose -f docker/regtest/docker-compose.yml up -d --wait
+      - name: Run pytest
+        run: make test-regtest
+      - name: Upload coverage to Codecov
+        uses: codecov/codecov-action@v4
+        with:
+          file: ./coverage.xml
+          token: ${{ secrets.CODECOV_TOKEN }}
+          fail_ci_if_error: false
+      - name: Docker logs
+        if: failure()
+        run: docker compose -f docker/regtest/docker-compose.yml logs
+      - name: Stop regtest stack
+        if: always()
+        run: docker compose -f docker/regtest/docker-compose.yml down -v
